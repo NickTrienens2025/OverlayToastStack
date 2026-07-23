@@ -10,6 +10,7 @@ A lightweight Swift package for displaying toast notifications as overlay **wind
 - **Compact corner toasts** — pin a width-capped toast to the leading/trailing edge
 - Customizable display duration, spacing, and edge inset
 - Tap to dismiss; automatic dismissal with animations
+- Auto-dismisses on interface rotation (a toast is positioned for one orientation and is dropped on rotation rather than mislaid in the new one)
 - Pluggable animators (`ToastAnimations`, `SimpleToastAnimator`, `FancyToastAnimator`)
 
 ## Requirements

@@ -75,22 +75,33 @@ public class OverlayToastStack: ObservableObject {
         measurementView.view.translatesAutoresizingMaskIntoConstraints = false
         measurementView.sizingOptions = [.intrinsicContentSize]
         
-        // Create a hosting controller with the toast view
-        let hostingController: UIHostingController<some View> = UIHostingController(
+        // Create a hosting controller with the toast view.
+        //
+        // Pin an explicit width matching the window: the container uses `.frame(maxWidth: .infinity)`,
+        // whose *intrinsic* width is undefined, so a layout pass without a width to anchor to (e.g. the
+        // one a rotation triggers) can otherwise collapse wrapping text into a 1-character-wide sliver.
+        //
+        // Toast windows are not re-solved for a new orientation; instead the controller dismisses all
+        // toasts when the interface begins rotating (see ToastHostingController).
+        let hostingController = ToastHostingController(
             rootView:
                 SingleToastContainerView(
-                toast: toast,
-                dismissAction: { [weak self] in
-                    self?.dismiss(toast: toast)
-                }
-            )
-            .ignoresSafeArea(.all)
+                    toast: toast,
+                    dismissAction: { [weak self] in
+                        self?.dismiss(toast: toast)
+                    }
+                )
+                .frame(width: effectiveWidth)
+                .ignoresSafeArea(.all)
         )
-        
+        hostingController.onInterfaceRotation = { [weak self] in
+            self?.dismissAll()
+        }
+
         hostingController.view.backgroundColor = .clear
         hostingController.view.translatesAutoresizingMaskIntoConstraints = false
         hostingController.sizingOptions = [.intrinsicContentSize]
-        
+
         window.rootViewController = hostingController
         
         // Position the window based on the toast anchor before making it visible
