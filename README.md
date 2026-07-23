@@ -1,108 +1,116 @@
-# SwiftOverlayToast
+# OverlayToastStack
 
-A lightweight Swift package for displaying toast notifications as overlay windows in iOS and iPadOS applications. The library uses SwiftUI for rendering toast messages and works with both UIKit and SwiftUI applications.
+A lightweight Swift package for displaying toast notifications as overlay **windows** in iOS and iPadOS apps. Toasts render with SwiftUI and float above your existing UI (using a dedicated `UIWindow`), so they work from both UIKit and SwiftUI code and in any app state.
 
 ## Features
 
-- Display any SwiftUI view as a toast message
-- Customizable display duration
-- Multiple toasts appear in a vertical stack
-- Automatic dismissal with animations
-- Works in any app state without interfering with existing UI
+- Display any SwiftUI view as a toast
+- Custom background per toast (blur + tint via `ToastBackground`, or your own view)
+- Top or bottom anchoring, with multiple toasts stacking vertically
+- **Compact corner toasts** — pin a width-capped toast to the leading/trailing edge
+- Customizable display duration, spacing, and edge inset
+- Tap to dismiss; automatic dismissal with animations
+- Pluggable animators (`ToastAnimations`, `SimpleToastAnimator`, `FancyToastAnimator`)
+
+## Requirements
+
+- iOS 16.0+ / iPadOS 16.0+
+- Swift 6
 
 ## Installation
 
 ### Swift Package Manager
 
-Add the following to your `Package.swift` file:
-
 ```swift
 dependencies: [
-    .package(url: "https://github.com/yourusername/SwiftOverlayToast.git", from: "1.0.0")
+    .package(url: "https://github.com/NickTrienens2025/OverlayToastStack.git", branch: "main")
 ]
 ```
 
-Or add it directly in Xcode:
-1. File > Swift Packages > Add Package Dependency
-2. Enter the repository URL: `https://github.com/yourusername/SwiftOverlayToast.git`
+Or in Xcode: **File > Add Package Dependencies…** and enter the repository URL.
 
 ## Usage
 
-### Basic Example
+`OverlayToastStack` is a `@MainActor` class. Hold one shared instance and call `present(…)` on it — typically from a small helper:
 
 ```swift
-import SwiftOverlayToast
 import SwiftUI
+import OverlayToastStack
 
-// Show a simple text toast
-SwiftOverlayToast.present(
-    view: Text("Hello, World!")
-        .padding()
-        .background(Color.black.opacity(0.7))
-        .foregroundColor(.white)
-        .cornerRadius(10),
-    duration: 2.0
-)
-```
+enum Toast {
+    @MainActor private static let stack = OverlayToastStack()
 
-### With Custom Content
-
-```swift
-SwiftOverlayToast.present(
-    view: HStack {
-        Image(systemName: "checkmark.circle.fill")
-            .foregroundColor(.green)
-        Text("Success!")
-    }
-    .padding()
-    .background(Color.black.opacity(0.7))
-    .foregroundColor(.white)
-    .cornerRadius(10),
-    duration: 3.0
-)
-```
-
-### With Interactive Elements
-
-```swift
-SwiftOverlayToast.present(
-    view: VStack {
-        Text("Action Required")
-            .font(.headline)
-        
-        HStack {
-            Button("Confirm") {
-                // Do something
-                SwiftOverlayToast.dismissAll()
+    @MainActor
+    static func showSaved() {
+        stack.present(duration: 2.0, anchor: .top) {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                Text("Saved").foregroundColor(.white)
             }
-            .padding(.horizontal)
-            
-            Button("Cancel") {
-                SwiftOverlayToast.dismissAll()
-            }
-            .padding(.horizontal)
+            .padding()
+        } background: {
+            ToastBackground(cornerRadius: 12)
         }
     }
-    .padding()
-    .background(Color.black.opacity(0.8))
-    .foregroundColor(.white)
-    .cornerRadius(12),
-    duration: 10.0  // Longer duration for interaction
-)
+}
 ```
 
-### Dismiss All Toasts
+### Anchoring
+
+Toasts anchor to the top or bottom of the screen (`anchor:` takes a SwiftUI `VerticalEdge`). Multiple toasts on the same edge stack with configurable spacing.
 
 ```swift
-SwiftOverlayToast.dismissAll()
+stack.present(duration: 3.0, anchor: .bottom) {
+    Text("Uploaded").padding()
+} background: {
+    ToastBackground()
+}
 ```
 
-## Requirements
+### Compact corner toasts
 
-- iOS 14.0+ / iPadOS 14.0+
-- Swift 5.5+
-- Xcode 13.0+
+By default a toast spans the usable screen width (a banner). To show a small notification pinned to a corner, pair a `horizontalAlignment` with a `maxWidth` — this makes the toast **window itself** compact, so the visible pill and its tap-to-dismiss area line up and the rest of the screen stays interactive.
+
+```swift
+stack.present(
+    duration: 4.0,
+    anchor: .bottom,
+    horizontalAlignment: .trailing,   // .leading | .center | .trailing
+    maxWidth: 360                     // clamped to the usable width
+) {
+    HStack(alignment: .top, spacing: 12) {
+        Image(systemName: "video.slash").foregroundColor(.orange)
+        VStack(alignment: .leading, spacing: 4) {
+            Text("No Video Feeds Available")
+                .font(.headline).foregroundColor(.white)
+            Text("This game does not have any video feeds available yet")
+                .font(.subheadline).foregroundColor(.white.opacity(0.9))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .padding(16)
+} background: {
+    ToastBackground(lightColorTint: .orange, darkColorTint: .orange,
+                    colorTintAlpha: 0.5, blurRadius: 8, cornerRadius: 8)
+}
+```
+
+`horizontalAlignment` defaults to `.center` and `maxWidth` to `nil`, so existing calls are unaffected — `.center` with no `maxWidth` is the classic full-width banner.
+
+### Customization
+
+```swift
+let stack = OverlayToastStack(animator: FancyToastAnimator())
+stack.toastSpacing = 12   // gap between stacked toasts
+stack.edgeInset = 50      // distance from the anchored edge
+```
+
+### Dismiss all toasts
+
+```swift
+stack.dismissAll()
+```
 
 ## License
 
-This project is available under the MIT license. See the LICENSE file for more info. 
+Available under the MIT license. See the LICENSE file for details.

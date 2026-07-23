@@ -40,16 +40,21 @@ public class OverlayToastStack: ObservableObject {
         window.isUserInteractionEnabled = true
         window.windowLevel = .alert + 1
         
+        // Width the toast is allowed to occupy: the usable width by default, or the caller's cap
+        // (clamped to the usable width) for a compact corner toast.
+        let usableWidth = UIScreen.main.bounds.width - 48
+        let effectiveWidth = min(toast.maxWidth ?? usableWidth, usableWidth)
+
         // Create a SwiftUI view with accurate sizing using background GeometryReader
         let measurementView = UIHostingController(
             rootView: MeasurementView(
                 toast: toast,
-                maxWidth: UIScreen.main.bounds.width - 48,
+                maxWidth: effectiveWidth,
                 onSizeChange: { size in
                     // Update window size in the next run loop
                     DispatchQueue.main.async {
                         let finalSize = CGSize(
-                            width: min(UIScreen.main.bounds.width - 48, size.width),
+                            width: min(effectiveWidth, size.width),
                             height: size.height
                         )
                         self.animator.animateWindowResize(
@@ -107,27 +112,42 @@ public class OverlayToastStack: ObservableObject {
     private func positionWindow(_ window: UIWindow, for toast: ToastContent, with controller: UIHostingController<some View>) {
         // Get screen dimensions
         let screenBounds = UIScreen.main.bounds
-        let maxWidth = screenBounds.width - 48 // 24 points padding on each side
-        
+        let usableWidth = screenBounds.width - 48 // 24 points margin on each side
+        // Honor an explicit width cap (compact corner toast), clamped to the usable width.
+        let windowWidth = min(toast.maxWidth ?? usableWidth, usableWidth)
+
         // Use intrinsicContentSize for more accurate measurement
         controller.view.invalidateIntrinsicContentSize()
-        
+
         // For SwiftUI views, we need to first set a reasonable frame to get accurate sizing
-        let tempSize = CGSize(width: maxWidth, height: UIView.layoutFittingExpandedSize.height)
+        let tempSize = CGSize(width: windowWidth, height: UIView.layoutFittingExpandedSize.height)
         controller.view.frame = CGRect(origin: .zero, size: tempSize)
-        
+
         // Now get the fitting size
         let fittingSize = controller.view.systemLayoutSizeFitting(
-            CGSize(width: maxWidth, height: UIView.layoutFittingExpandedSize.height),
+            CGSize(width: windowWidth, height: UIView.layoutFittingExpandedSize.height),
             withHorizontalFittingPriority: .required,
             verticalFittingPriority: .fittingSizeLevel
         )
-        
+
+        // Horizontal origin based on the requested alignment. Centered toasts keep the classic layout;
+        // leading/trailing pin the (capped-width) window to the corresponding screen edge.
+        let horizontalInset: CGFloat = 16
+        let originX: CGFloat
+        switch toast.horizontalAlignment {
+        case .leading:
+            originX = horizontalInset
+        case .center:
+            originX = (screenBounds.width - windowWidth) / 2
+        case .trailing:
+            originX = screenBounds.width - windowWidth - horizontalInset
+        }
+
         // Create a frame with the fitting size
         let windowFrame = CGRect(
-            x: (screenBounds.width - maxWidth) / 2, // Center horizontally
+            x: originX,
             y: 0, // Will be set based on anchor
-            width: maxWidth,
+            width: windowWidth,
             height: fittingSize.height
         )
         
@@ -221,9 +241,21 @@ public class OverlayToastStack: ObservableObject {
     
     /// Presents a toast with the given content
     /// @MainActor
-    private func present<V: View>(view: V, duration: TimeInterval = 6.0, anchor: VerticalEdge = .bottom) {
-        let toast = ToastContent(view: view, duration: duration, anchor: anchor)
-        
+    private func present<V: View>(
+        view: V,
+        duration: TimeInterval = 6.0,
+        anchor: VerticalEdge = .bottom,
+        horizontalAlignment: ToastHorizontalAlignment = .center,
+        maxWidth: CGFloat? = nil
+    ) {
+        let toast = ToastContent(
+            view: view,
+            duration: duration,
+            anchor: anchor,
+            horizontalAlignment: horizontalAlignment,
+            maxWidth: maxWidth
+        )
+
         // Create window for this toast
         guard let window = createWindowForToast(toast) else { return }
         
@@ -250,15 +282,19 @@ public class OverlayToastStack: ObservableObject {
         view: V,
         duration: TimeInterval = 6.0,
         anchor: VerticalEdge = .bottom,
+        horizontalAlignment: ToastHorizontalAlignment = .center,
+        maxWidth: CGFloat? = nil,
         backgroundView: B
     ) {
         let toast = ToastContent(
             view: view,
             duration: duration,
             anchor: anchor,
+            horizontalAlignment: horizontalAlignment,
+            maxWidth: maxWidth,
             backgroundView: backgroundView
         )
-        
+
         // Create window for this toast
         guard let window = createWindowForToast(toast) else { return }
         
@@ -284,13 +320,17 @@ public class OverlayToastStack: ObservableObject {
     public func present(
         duration: TimeInterval = 6.0,
         anchor: VerticalEdge = .bottom,
+        horizontalAlignment: ToastHorizontalAlignment = .center,
+        maxWidth: CGFloat? = nil,
         @ViewBuilder content: () -> some View) {
-            
+
             let contentView = content()
             present(
                 view: contentView,
                 duration: duration,
-                anchor: anchor
+                anchor: anchor,
+                horizontalAlignment: horizontalAlignment,
+                maxWidth: maxWidth
             )
         }
     
@@ -299,15 +339,19 @@ public class OverlayToastStack: ObservableObject {
     public func present(
         duration: TimeInterval = 6.0,
         anchor: VerticalEdge = .bottom,
+        horizontalAlignment: ToastHorizontalAlignment = .center,
+        maxWidth: CGFloat? = nil,
         @ViewBuilder content: () -> some View,
         @ViewBuilder background: () -> some View) {
-            
+
             let contentView = content()
             let backgroundView = background()
             present(
                 view: contentView,
                 duration: duration,
                 anchor: anchor,
+                horizontalAlignment: horizontalAlignment,
+                maxWidth: maxWidth,
                 backgroundView: backgroundView
             )
         }
